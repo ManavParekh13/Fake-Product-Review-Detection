@@ -1,0 +1,12 @@
+# requirements.txt
+# Install with: pip install -r requirements.txt
+
+requests
+beautifulsoup4
+pandas
+scikit-learn
+nltk
+matplotlib
+numpy
+flask
+flask-cors
