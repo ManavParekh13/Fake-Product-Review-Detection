@@ -20,3 +20,7 @@ jobs:
         env:
           MPLBACKEND: Agg
         run: python evaluate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: RESULTS.md
