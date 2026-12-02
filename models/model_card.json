@@ -1,0 +1,19 @@
+{
+  "model": "TF-IDF (1-2 grams) + LogisticRegression",
+  "trained_on": "Salminen et al. 2022 Fake Reviews Dataset (train split)",
+  "label_meaning": "1 = computer-generated (GPT-2) review, 0 = original human review",
+  "dataset_sha256": "ea03422988824bc917b5f7217e3867e27b597c647d5261adfae73cd7a85e1e1a",
+  "train_rows": 32313,
+  "test_rows": 8079,
+  "test_metrics": {
+    "Accuracy": 0.9062,
+    "Precision": 0.916,
+    "Recall": 0.8942,
+    "F1": 0.905,
+    "ROC AUC": 0.9676
+  },
+  "cross_dataset_ott_accuracy": 0.4988,
+  "sklearn_version": "1.9.1",
+  "trained_at": "2026-12-03",
+  "random_state": 42
+}
