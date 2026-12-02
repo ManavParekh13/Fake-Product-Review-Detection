@@ -13,3 +13,4 @@ venv/
 reviews_labeled.csv
 reviews_cleaned.csv
 cm_*.png
+data/cache/
