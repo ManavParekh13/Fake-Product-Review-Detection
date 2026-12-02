@@ -13,6 +13,7 @@ from inference import load_artifacts, predict_texts_with_details
 
 BASE_DIR = Path(__file__).resolve().parent
 MAX_URL_REVIEWS = 50
+MAX_REVIEW_CHARS = 5000
 REQUEST_TIMEOUT = 20
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -21,6 +22,7 @@ USER_AGENT = (
 )
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024  # reject request bodies over 64 KB
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 
@@ -311,13 +313,37 @@ def analyze_text_api():
     if STARTUP_ERROR:
         return jsonify({"success": False, "error": STARTUP_ERROR}), 500
 
-    payload = request.get_json(silent=True) or {}
-    review_text = _normalize_whitespace(payload.get("review_text", ""))
-    rating = payload.get("rating")
-    verified = payload.get("verified")
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"success": False, "error": "Send a JSON object"}), 400
 
+    raw_text = payload.get("review_text", "")
+    if not isinstance(raw_text, str):
+        return jsonify({"success": False, "error": "review_text must be a string"}), 400
+    review_text = _normalize_whitespace(raw_text)
     if not review_text:
         return jsonify({"success": False, "error": "review_text is required"}), 400
+    if len(review_text) > MAX_REVIEW_CHARS:
+        return jsonify(
+            {"success": False, "error": f"review_text is longer than {MAX_REVIEW_CHARS} characters"}
+        ), 400
+
+    rating = payload.get("rating")
+    if rating in ("", None):
+        rating = None
+    else:
+        try:
+            rating = int(rating)
+        except (TypeError, ValueError):
+            return jsonify({"success": False, "error": "rating must be a whole number from 1 to 5"}), 400
+        if not 1 <= rating <= 5:
+            return jsonify({"success": False, "error": "rating must be a whole number from 1 to 5"}), 400
+
+    verified = payload.get("verified")
+    if verified in ("", None):
+        verified = None
+    elif verified not in ("Yes", "No"):
+        return jsonify({"success": False, "error": "verified must be 'Yes' or 'No'"}), 400
 
     lr_labels, lr_conf, lr_fake_probs = _predict_with_model([review_text], "lr")
     nb_labels, nb_conf, nb_fake_probs = _predict_with_model([review_text], "nb")
@@ -355,9 +381,14 @@ def analyze_url_api():
     if STARTUP_ERROR:
         return jsonify({"success": False, "error": STARTUP_ERROR}), 500
 
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"success": False, "error": "Send a JSON object"}), 400
     url = _normalize_whitespace(payload.get("url", ""))
-    max_reviews = int(payload.get("max_reviews", 25) or 25)
+    try:
+        max_reviews = int(payload.get("max_reviews", 25) or 25)
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "max_reviews must be a number"}), 400
     max_reviews = min(max(max_reviews, 1), MAX_URL_REVIEWS)
 
     if not url:

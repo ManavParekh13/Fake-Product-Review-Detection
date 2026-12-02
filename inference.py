@@ -20,11 +20,12 @@ import pandas as pd
 from preprocess import preprocess_text
 
 
+BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_MODELS = {
-    "lr": "model_lr.pkl",
-    "nb": "model_nb.pkl",
+    "lr": str(BASE_DIR / "model_lr.pkl"),
+    "nb": str(BASE_DIR / "model_nb.pkl"),
 }
-DEFAULT_VECTORIZER = "tfidf_vectorizer.pkl"
+DEFAULT_VECTORIZER = str(BASE_DIR / "tfidf_vectorizer.pkl")
 
 
 def _extract_fake_probabilities(model, probabilities):

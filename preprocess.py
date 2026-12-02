@@ -11,15 +11,21 @@ Usage:
     -- or import and call from train_model.py --
 """
 
-import pandas as pd
 import re
+
 import nltk
-
-# Download required NLTK data (runs only if not already downloaded)
-nltk.download("stopwords", quiet=True)
+import pandas as pd
 
 
-from nltk.corpus   import stopwords
+def _load_stopwords():
+    """Load NLTK English stopwords, downloading them once if they are missing."""
+    from nltk.corpus import stopwords
+
+    try:
+        return set(stopwords.words("english"))
+    except LookupError:
+        nltk.download("stopwords", quiet=True)
+        return set(stopwords.words("english"))
 
 # ── Dataset Cleaning ──────────────────────────────────────────────────────────
 
@@ -69,7 +75,7 @@ def load_and_clean(filepath="reviews.csv", require_label=False):
 
 # ── Text Preprocessing ────────────────────────────────────────────────────────
 
-STOP_WORDS = set(stopwords.words("english"))
+STOP_WORDS = _load_stopwords()
 
 
 def preprocess_text(text):
@@ -83,8 +89,10 @@ def preprocess_text(text):
 
     Returns a cleaned string.
     """
-    # 1. Lowercase
-    text = text.lower()
+    # 1. Lowercase (None / NaN / numbers become strings first)
+    if text is None or (isinstance(text, float) and text != text):
+        return ""
+    text = str(text).lower()
 
     # 2. Remove punctuation and digits
     text = re.sub(r"[^a-z\s]", "", text)
