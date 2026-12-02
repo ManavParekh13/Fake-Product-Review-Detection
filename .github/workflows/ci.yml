@@ -6,14 +6,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-evaluate:
     runs-on: ubuntu-latest
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -22,9 +25,37 @@ jobs:
       - run: python -c "import nltk; nltk.download('stopwords')"
       - name: Unit and API tests
         run: python -m pytest -v
+      - name: Smoke test the production server (gunicorn)
+        run: |
+          gunicorn app:app --workers 1 --threads 4 --bind 127.0.0.1:8000 --daemon --pid gunicorn.pid
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          echo
+          curl -fsS http://127.0.0.1:8000/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:8000/ | grep -q "Fake Review Detector"
+          curl -fsS -X POST http://127.0.0.1:8000/api/predict -H "Content-Type: application/json" \
+            -d '{"text":"These are great. The battery lasts forever and noise cancellation is excellent."}' | tee /dev/stderr | grep -q '"success":true'
+          echo
+          for pid in $(pgrep -f "gunicorn app:app"); do echo "pid $pid RSS $(ps -o rss= -p $pid) KB"; done
+          kill "$(cat gunicorn.pid)"
       - name: Run the evaluation end to end
         run: python evaluate.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: results
           path: RESULTS.md
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run the container (Hugging Face Spaces image)
+        run: |
+          docker build -t fake-review-detector .
+          docker run -d --name frd -p 7860:7860 fake-review-detector
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7860/health && break; sleep 2; done
+          echo
+          curl -fsS http://127.0.0.1:7860/health | grep -q '"status":"ok"'
+          curl -fsS -X POST http://127.0.0.1:7860/api/predict -H "Content-Type: application/json" \
+            -d '{"text":"These are great. The battery lasts forever and noise cancellation is excellent."}' | grep -q '"success":true'
+          docker stats --no-stream frd
+          docker image ls fake-review-detector
