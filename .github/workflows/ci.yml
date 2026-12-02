@@ -4,21 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  evaluate:
+  test-and-evaluate:
     runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
       - run: python -c "import nltk; nltk.download('stopwords')"
+      - name: Unit and API tests
+        run: python -m pytest -v
       - name: Run the evaluation end to end
-        env:
-          MPLBACKEND: Agg
         run: python evaluate.py
       - uses: actions/upload-artifact@v4
         with:
