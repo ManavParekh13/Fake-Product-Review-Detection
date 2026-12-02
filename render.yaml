@@ -1,0 +1,18 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free web service. Sleeps after 15 minutes without traffic; the first request then takes about a minute.
+services:
+  - type: web
+    name: fake-review-detector
+    runtime: python
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt && python -m nltk.downloader -d ./nltk_data stopwords
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: NLTK_DATA
+        value: /opt/render/project/src/nltk_data
