@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake Review Detector: machine-generated review check</title>
+<style>
+  :root {
+    --ink: #1b1f24; --muted: #5b6470; --line: #d9dee4; --bg: #f6f7f9; --card: #fff;
+    --gen: #b42318; --gen-bg: #fef3f2; --hum: #067647; --hum-bg: #ecfdf3; --accent: #1f4fd1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 20px; }
+  .note { background: #fff8e6; border: 1px solid #f3d98b; border-radius: 8px; padding: 10px 14px; font-size: .92rem; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 150px; padding: 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  textarea:focus, button:focus-visible { outline: 3px solid #b8c8f5; outline-offset: 1px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 10px 20px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .count { margin-left: auto; color: var(--muted); font-size: .85rem; }
+  .verdict { border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .verdict.gen { background: var(--gen-bg); border: 1px solid #fecdca; }
+  .verdict.hum { background: var(--hum-bg); border: 1px solid #abefc6; }
+  .verdict h2 { margin: 0; font-size: 1.25rem; }
+  .verdict.gen h2 { color: var(--gen); } .verdict.hum h2 { color: var(--hum); }
+  .bar { height: 10px; background: #e6e9ee; border-radius: 6px; overflow: hidden; margin: 10px 0 4px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--hum), #d9a400, var(--gen)); }
+  .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; }
+  h3 { font-size: 1rem; margin: 16px 0 8px; }
+  ul.terms { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  ul.terms li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; background: var(--bg); font-size: .93rem; }
+  .to-gen { color: var(--gen); } .to-hum { color: var(--hum); }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .error { color: var(--gen); margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fake Review Detector</h1>
+  <p class="lede">Paste a product review. A TF-IDF + logistic regression model estimates how likely it is to be <strong>machine-generated</strong> rather than written by a person, and shows which words pushed the score.</p>
+
+  <div class="note"><strong>What "fake" means here:</strong> text produced by a language model (GPT-2), as in the dataset it was trained on. It does <em>not</em> detect people writing dishonest or paid reviews, and it was not tested on newer AI models. A score is not proof.</div>
+
+  <section class="card">
+    <label for="review">Review text</label>
+    <textarea id="review" maxlength="5000" placeholder="Paste a review (at least 20 characters)…"></textarea>
+    <div class="row">
+      <button class="primary" id="analyze" type="button">Analyze</button>
+      <button type="button" data-example="gen" title="A machine-generated review from the held-out test set">Generated example</button>
+      <button type="button" data-example="hum" title="A human-written review from the held-out test set">Human example</button>
+      <span class="count" id="count">0 / 5000</span>
+    </div>
+    <p class="muted" id="waking" hidden>Waking up the free server. The first request can take about a minute…</p>
+    <p class="error" id="error" role="alert" hidden></p>
+  </section>
+
+  <section class="card" id="result" hidden aria-live="polite">
+    <div class="verdict" id="verdict">
+      <h2 id="verdict-title"></h2>
+      <div id="verdict-sub" class="muted"></div>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <div class="scale"><span>human-written</span><span>machine-generated</span></div>
+    </div>
+    <p class="muted" id="low-info" hidden>Few of these words appear in the model's vocabulary, so this score is close to a guess.</p>
+    <h3>Words that moved the score most</h3>
+    <ul class="terms" id="terms"></ul>
+    <p class="muted" id="no-terms" hidden>None of the words in this text are in the model's vocabulary.</p>
+    <p class="muted">Each weight is that word's TF-IDF value in your text multiplied by the model's coefficient. Positive pushes towards machine-generated, negative towards human-written. Stopwords and punctuation are removed before scoring.</p>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">How good is it?</h3>
+    <table>
+      <tbody id="model-table">
+        <tr><td>Training data</td><td>Salminen et al. 2022 Fake Reviews Dataset (Amazon, CC BY 4.0)</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">Tested on a held-out set it never saw during training. On a different kind of fake review (people writing deceptive hotel reviews) it is no better than a coin flip. Full details in <a href="https://github.com/ManavParekh13/Fake-Product-Review-Detection/blob/main/RESULTS.md">RESULTS.md</a>.</p>
+  </section>
+
+  <footer>
+    Student project by Manav Parekh · <a href="https://github.com/ManavParekh13/Fake-Product-Review-Detection">Source on GitHub</a> · Nothing you paste is stored.
+  </footer>
+</main>
+
+<script>
+(function () {
+  const EXAMPLES = {
+    gen: "I purchased this for my son's 3rd birthday. He loves it! He loves to throw it around and it seems to be a great size for him. He can take it around the house and it's great for him to keep on his car.",
+    hum: "These are Great! The battery lasts pretty much forever. Sound is excellent, noise cancellation is phenomenal! Range could be better but it's right on par with any competing headphones, I've just been spoiled by the old Motorola S11's."
+  };
+  const $ = (id) => document.getElementById(id);
+  const review = $("review"), button = $("analyze");
+
+  function updateCount() { $("count").textContent = review.value.length + " / 5000"; }
+  review.addEventListener("input", updateCount);
+
+  document.querySelectorAll("[data-example]").forEach((b) => {
+    b.addEventListener("click", () => { review.value = EXAMPLES[b.dataset.example]; updateCount(); analyze(); });
+  });
+  button.addEventListener("click", analyze);
+  review.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyze(); });
+
+  function showError(msg) { const el = $("error"); el.textContent = msg; el.hidden = !msg; }
+
+  async function analyze() {
+    const text = review.value.trim();
+    showError("");
+    if (text.length < 20) { showError("Paste a review of at least 20 characters."); return; }
+    button.disabled = true; button.textContent = "Analyzing…";
+    const slow = setTimeout(() => { $("waking").hidden = false; }, 4000);
+    try {
+      const res = await fetch("/api/predict", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || ("Request failed (" + res.status + ")"));
+      render(data.result);
+    } catch (e) {
+      showError("Could not analyze: " + e.message);
+    } finally {
+      clearTimeout(slow); $("waking").hidden = true;
+      button.disabled = false; button.textContent = "Analyze";
+    }
+  }
+
+  function render(r) {
+    const pct = Math.round(r.fake_probability * 100);
+    const gen = r.label === "fake";
+    $("verdict").className = "verdict " + (gen ? "gen" : "hum");
+    $("verdict-title").textContent = gen ? "Looks machine-generated" : "Looks human-written";
+    $("verdict-sub").textContent = pct + "% estimated probability of being machine-generated";
+    $("bar-fill").style.width = Math.max(2, pct) + "%";
+    $("low-info").hidden = !r.low_information;
+
+    const list = $("terms");
+    list.replaceChildren();
+    r.top_terms.forEach((t) => {
+      const li = document.createElement("li");
+      const term = document.createElement("span");
+      term.textContent = t.term;
+      const w = document.createElement("span");
+      w.className = t.weight > 0 ? "to-gen" : "to-hum";
+      w.textContent = (t.weight > 0 ? "+" : "") + t.weight.toFixed(3) + (t.weight > 0 ? "  → generated" : "  → human");
+      li.append(term, w);
+      list.append(li);
+    });
+    $("no-terms").hidden = r.top_terms.length > 0;
+    $("result").hidden = false;
+  }
+
+  fetch("/api/model").then((r) => r.json()).then((m) => {
+    if (!m || !m.test_metrics) return;
+    const rows = [
+      ["Held-out test reviews", m.test_rows.toLocaleString()],
+      ["Accuracy", (m.test_metrics.Accuracy * 100).toFixed(1) + "% (baseline 50%)"],
+      ["Precision / recall (generated)", m.test_metrics.Precision.toFixed(3) + " / " + m.test_metrics.Recall.toFixed(3)],
+      ["Accuracy on deceptive hotel reviews", m.cross_dataset_ott_accuracy == null ? "not measured" : (m.cross_dataset_ott_accuracy * 100).toFixed(1) + "% (chance)"]
+    ];
+    const tbody = $("model-table");
+    rows.forEach(([k, v]) => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = k;
+      const b = document.createElement("td"); b.textContent = v;
+      tr.append(a, b); tbody.append(tr);
+    });
+  }).catch(() => {});
+
+  const preset = new URLSearchParams(location.search).get("text");
+  if (preset) { review.value = preset.slice(0, 5000); updateCount(); analyze(); }
+})();
+</script>
+</body>
+</html>

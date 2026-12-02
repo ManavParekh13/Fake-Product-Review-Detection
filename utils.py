@@ -12,8 +12,6 @@ These can be imported in other scripts or run standalone.
 import re
 import pickle
 import numpy as np
-import matplotlib.pyplot as plt
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 
 
 # ── Rule-Based Labeling Helper ────────────────────────────────────────────────
@@ -102,6 +100,9 @@ def plot_confusion_matrix(y_true, y_pred, model_name="Model", save_path=None, sh
         model_name : Title string for the plot
         save_path  : If provided, saves the figure to this path (e.g. 'cm.png')
     """
+    import matplotlib.pyplot as plt  # imported here so the web app does not load matplotlib
+    from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
+
     cm = confusion_matrix(y_true, y_pred)
     disp = ConfusionMatrixDisplay(
         confusion_matrix=cm,
