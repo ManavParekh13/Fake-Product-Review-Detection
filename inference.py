@@ -3,6 +3,10 @@ inference.py
 ------------
 Reusable inference script for future predictions.
 
+By default it uses the model trained on real, source-labelled data
+(models/review_classifier.joblib: "fake" = machine-generated). `--model lr` / `--model nb`
+use the original rule-label models, which only copy the hand-written rules.
+
 Examples:
     python inference.py --text "Sound quality is great and battery lasts all day"
     python inference.py --input-csv new_reviews.csv --text-column Review_Text
@@ -93,6 +97,33 @@ def predict_texts_with_details(texts, model, vectorizer):
     return pred_labels, confidence, fake_probabilities
 
 
+def run_real_model(args):
+    from real_model import load_model, predict_one
+
+    model = load_model()
+    if args.text:
+        out = predict_one(model, args.text)
+        print("=" * 60)
+        print(f"Text       : {args.text}")
+        print(f"Prediction : {'MACHINE-GENERATED' if out['label'] == 'fake' else 'HUMAN-WRITTEN'}")
+        print(f"P(generated): {out['fake_probability'] * 100:.1f}%")
+        for t in out["top_terms"]:
+            print(f"  {t['term']:<25} {t['weight']:+.3f}")
+        return
+
+    df = pd.read_csv(args.input_csv)
+    if args.text_column not in df.columns:
+        raise ValueError(f"Column '{args.text_column}' not found. Available columns: {list(df.columns)}")
+    probs = model.predict_proba(df[args.text_column].fillna("").astype(str))[:, 1]
+    df["Pred_Label"] = (probs >= 0.5).astype(int)
+    df["Pred_Class"] = np.where(df["Pred_Label"] == 1, "GENERATED", "HUMAN")
+    df["Pred_Prob_Generated"] = np.round(probs * 100, 2)
+    output_csv = args.output_csv or str(Path(args.input_csv).with_name(f"{Path(args.input_csv).stem}_predicted.csv"))
+    df.to_csv(output_csv, index=False)
+    print(f"Saved {len(df)} predictions to {output_csv}")
+    print(df["Pred_Class"].value_counts().to_string())
+
+
 def run_single_text_prediction(text, model, vectorizer):
     pred_labels, confidence = predict_texts([text], model, vectorizer)
 
@@ -156,9 +187,9 @@ def parse_args():
     )
     parser.add_argument(
         "--model",
-        choices=["lr", "nb"],
-        default="lr",
-        help="Which saved model to use when --model-path is not provided (default: lr)",
+        choices=["real", "lr", "nb"],
+        default="real",
+        help="real = model trained on public labelled data (default); lr / nb = original rule-label models",
     )
     parser.add_argument(
         "--model-path",
@@ -177,6 +208,9 @@ def parse_args():
 
 def main():
     args = parse_args()
+    if args.model == "real" and not args.model_path:
+        run_real_model(args)
+        return
 
     model, vectorizer, model_path = load_artifacts(
         model_choice=args.model,
