@@ -1,310 +1,134 @@
-# 🎧 Fake Product Review Detector
-### Agentic AI-Based Detection of Fake Amazon Reviews Using Web Scraping & Machine Learning
+# Fake Product Review Detection
+
+A student project that classifies product reviews as "genuine" or "fake" using TF-IDF features with Logistic Regression and Naive Bayes, plus a Flask web page for trying it out.
+
+**Read the evaluation section before quoting any number from this project.** The current models were trained on labels that hand-written rules produced, so their perfect scores show label leakage, not skill.
 
 ---
 
-## 📌 Project Overview
+## Status
 
-This mini-project detects **fake product reviews** on Amazon (Headphones category) using:
-- **Web Scraping** — Collects reviews from Amazon product pages
-- **NLP Preprocessing** — Cleans and tokenizes review text
-- **TF-IDF + ML Models** — Logistic Regression & Naive Bayes classifiers
-- **Rule-Based Heuristics** — Simple helper to auto-label suspicious reviews
-
-> **Scope:** Amazon India · Headphones · 500–1500 reviews max · Beginner-friendly
-
----
-
-## 🧾 Current Model Note (April 2026)
-
-Your project currently works as a **binary text classifier** for review authenticity:
-
-- **Input supported**:
-  - Single review text (CLI)
-  - CSV batch input with a configurable review-text column
-- **Output provided**:
-  - `Pred_Label` (0 = genuine, 1 = fake)
-  - `Pred_Class` (GENUINE / FAKE)
-  - `Pred_Confidence` (when probability is available)
-
-### What the model can do well right now
-
-- Detect obvious spam-like wording patterns, especially repeated hype phrases and promotional style text.
-- Score many reviews in one run for quick triage (`inference.py --input-csv ...`).
-- Reuse saved artifacts (`model_lr.pkl`, `model_nb.pkl`, `tfidf_vectorizer.pkl`) without retraining.
-- Let you switch between two baseline models:
-  - Logistic Regression (`--model lr`)
-  - Naive Bayes (`--model nb`)
-
-### Current technical behavior
-
-- Text is normalized to lowercase, punctuation/digits removed, stopwords filtered.
-- Features use TF-IDF with unigrams + bigrams (up to 5000 features).
-- If labels are missing, rule-based heuristics auto-fill labels so training can proceed.
-- Inference is deterministic for a fixed saved model/vectorizer pair.
-
-### Current limitations (important)
-
-- This is a **baseline ML system**, not a production anti-fraud engine.
-- Performance depends heavily on label quality; auto-rule labels can introduce bias.
-- Primarily text-driven: review metadata is not deeply modeled.
-- Domain fit is strongest for your current Amazon headphone-style dataset.
-- Model confidence is useful for ranking, but not a guarantee of truth.
-
-### Practical status summary
-
-As of now, your pipeline is in a solid **prototype/academic stage**:
-
-- End-to-end flow is complete (preprocess -> train -> save -> infer).
-- Batch scoring is operational and easy to reuse.
-- The system is suitable for demonstrations, coursework, and first-pass moderation support.
-- For real deployment, you would still need stronger labeling, larger diverse data, and stricter evaluation.
+| Feature | Status | Notes |
+|---|---|---|
+| Text preprocessing (lowercase, strip punctuation/digits, NLTK stopwords) | ✅ real | `preprocess.py` |
+| Rule-based labeller (`utils.rule_based_label`) | ✅ real | Five hand-written heuristics. Not ground truth. |
+| TF-IDF + Logistic Regression / Naive Bayes training | ✅ real | `train_model.py` |
+| Training labels | 🟡 partial | Produced by the rules above, so the models only learn to copy the rules. |
+| Honest evaluation (dedup, 5-fold CV, baselines) | ✅ real | `evaluate.py` writes [RESULTS.md](RESULTS.md) |
+| Detecting real fake reviews | ❌ not built | No human- or source-labelled data yet. |
+| CLI inference (`inference.py`) | ✅ real | Single text or CSV. |
+| Flask web page (`app.py`) | ✅ real | Local only. |
+| Amazon scraper (`scraper.py`, `scan_product.py`) | 🟡 partial | Local tool; Amazon often blocks it. |
+| Training data | 🧪 simulated | `reviews_labeled_strong_fake.csv` reads as template-generated (the same sentence frames repeat dozens of times); there is no record that it was scraped from live pages. |
+| Tests | ❌ not built | |
+| Deployment | ❌ not built | |
 
 ---
 
-## 📊 Evaluation (read this before quoting any accuracy number)
+## Evaluation results
 
-Run `python evaluate.py` to regenerate [RESULTS.md](RESULTS.md). It uses stratified 5-fold cross-validation, fits TF-IDF inside each fold, removes duplicate reviews, and includes a majority-class baseline and a rules-only baseline for context.
+Run on 3 Dec 2026 with `python evaluate.py` (full output in [RESULTS.md](RESULTS.md)). 258 unique reviews, stratified 5-fold cross-validation, TF-IDF fitted inside each fold.
 
-**Known limitation:** the training labels in `reviews_labeled_strong_fake.csv` are produced by the hand-written rules in `utils.rule_based_label`, so the rules alone reproduce them exactly. The models therefore learn to imitate those rules, and a high score says nothing about catching real fake reviews. `evaluate.py` prints this warning automatically whenever the rules-only baseline matches the labels.
+| Model | Accuracy | F1 (fake class) |
+|---|---|---|
+| Always predict "genuine" (majority baseline) | 0.601 | 0.000 |
+| Logistic Regression | 1.000 | 1.000 |
+| Naive Bayes | 1.000 | 1.000 |
+| The hand-written rules alone | 1.000 | 1.000 |
 
-**Roadmap:** train and evaluate on human-labelled data (for example a public deceptive-review dataset), keep a test set collected separately from training, then compare against the rule baseline.
+**What this means in plain words.** The rules alone reproduce every label perfectly. That means the labels *are* the rules' output. The models scored 1.000 because they learned to copy five simple rules (short text, many exclamation marks, a repeated word, mostly capital letters, extreme rating with short text). That is label leakage. It tells us nothing about whether the models can catch a real fake review written by a person or a bot that avoids those patterns.
+
+The dataset is also small (258 unique reviews) and reads as template-generated, so even a non-leaky score on it would not generalise.
+
+**What would make a real claim:**
+
+1. Labels that come from somewhere other than the rules: a public dataset labelled by its source (for example reviews known to be computer-generated, or reviews written to order as deceptive), or reviews labelled by people.
+2. A test set held out before any training or tuning.
+3. Comparison against the majority baseline and against the rules, so it is clear the model adds something.
+4. A check on a second, different dataset, to see whether it transfers.
 
 ---
 
-## 📁 Folder Structure
+## Folder structure
 
 ```
-├── scraper.py            Scrapes Amazon reviews to reviews_scraped.csv (may be blocked by Amazon)
-├── scan_product.py       Scans a product page end to end
+├── scraper.py            Scrapes Amazon reviews to reviews_scraped.csv (often blocked by Amazon)
+├── scan_product.py       Scrapes and scores a product page from the command line
 ├── preprocess.py         Cleans text, removes stopwords, adds rule-based labels
 ├── train_model.py        Trains Logistic Regression + Naive Bayes, saves .pkl files
 ├── evaluate.py           Cross-validated evaluation, writes RESULTS.md
 ├── inference.py          Scores one review or a CSV with the saved models
 ├── app.py                Flask API + browser UI (http://127.0.0.1:5000)
-├── utils.py              Rule-based labeler, confusion-matrix plot, helpers
+├── utils.py              Rule-based labeller, confusion-matrix plot, helpers
+├── seed_dataset.py       Generates template-based sample reviews
+├── manual_dataset_entry.py  Interactive helper for hand-labelling reviews
 │
 ├── reviews_labeled_strong_fake.csv   Training data used by train_model.py
-├── reviews.csv           Tiny fallback sample (4 rows)
 ├── model_lr.pkl, model_nb.pkl, tfidf_vectorizer.pkl   Saved model artifacts
 └── requirements.txt
 ```
 
 ---
 
-## ⚙️ Setup Instructions
+## Setup
 
-### 1. Clone / Download the project
 ```bash
-cd project/
-```
-
-### 2. Create a virtual environment (recommended)
-```bash
-python -m venv venv
-
+python -m venv .venv
 # Windows
-venv\Scripts\activate
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
 
-# Mac / Linux
-source venv/bin/activate
-```
-
-### 3. Install dependencies
-```bash
 pip install -r requirements.txt
+python -c "import nltk; nltk.download('stopwords')"
 ```
 
-### 4. Download NLTK data (automatic on first run, or manual)
-```python
-python -c "import nltk; nltk.download('stopwords'); nltk.download('punkt')"
-```
+## How to run
 
----
-
-## 🚀 How to Run
-
-### Step 1 — (Optional) Scrape Amazon Reviews
-
-> ⚠️ Amazon actively blocks scrapers. If scraping fails, skip to Step 2 and use the included `reviews.csv`.
-
-Edit `scraper.py` and add your Amazon product review URLs:
-```python
-PRODUCT_URLS = [
-    "https://www.amazon.in/product-reviews/YOUR_ASIN_HERE/",
-]
-```
-
-Then run:
 ```bash
-python scraper.py
-```
-
-**Output:** `reviews_scraped.csv`
-
-After scraping, manually add a `Label` column (0 = genuine, 1 = fake), or use the auto-labeler in `utils.py`:
-```python
-from utils import apply_rule_based_labels
-import pandas as pd
-df = pd.read_csv("reviews_scraped.csv")
-df = apply_rule_based_labels(df)
-df.to_csv("reviews.csv", index=False)
-```
-
----
-
-### Step 2 — Preprocess Data (optional standalone run)
-```bash
-python preprocess.py
-```
-**Output:** `reviews_cleaned.csv`
-
----
-
-### Step 3 — Train the ML Models
-```bash
-python train_model.py
-```
-
-**Output:**
-- Printed metrics (Accuracy, Precision, Recall, F1)
-- `cm_logistic_regression.png` — Confusion matrix
-- `cm_naive_bayes.png` — Confusion matrix
-- `model_lr.pkl` — Saved Logistic Regression model
-- `model_nb.pkl` — Saved Naive Bayes model
-- `tfidf_vectorizer.pkl` — Saved TF-IDF vectorizer
-
----
-
-### Step 4 — Predict a New Review
-```python
-from utils import predict_review
-
-predict_review("The sound quality is amazing and bass is perfect for the price!")
-predict_review("BEST HEADPHONES EVER!!! BUY NOW!!! AMAZING AMAZING!!!")
-```
-
-### Step 5 — Reuse the Saved Model in Future (CLI Inference)
-
-After you train once, use `inference.py` anytime for new predictions.
-
-Single review prediction:
-```bash
+python evaluate.py        # honest evaluation, writes RESULTS.md
+python train_model.py     # retrain and save model_lr.pkl, model_nb.pkl, tfidf_vectorizer.pkl
 python inference.py --text "Sound is clear and battery life is decent"
-```
-
-Batch prediction for a CSV file:
-```bash
 python inference.py --input-csv new_reviews.csv --text-column Review_Text
+python app.py             # web page at http://127.0.0.1:5000
 ```
 
-Choose model (`lr` or `nb`) and custom output file:
-```bash
-python inference.py --input-csv new_reviews.csv --model nb --output-csv scored_reviews.csv
-```
+`train_model.py` prints a train/test score too. Ignore it: it has the same leakage problem, and its single split is less reliable than the cross-validation in `evaluate.py`.
 
-Batch output adds these columns:
-- `Pred_Label` (0 = genuine, 1 = fake)
-- `Pred_Class` (GENUINE or FAKE)
-- `Pred_Confidence` (if model supports probabilities)
+### Scraping (local only)
 
-### Step 6 — Run Browser App (Text + Any E-Commerce URL)
-
-Start the local web server:
-```bash
-python app.py
-```
-
-Then open:
-```text
-http://127.0.0.1:5000
-```
-
-What this UI supports:
-- Direct review text analysis using saved LR + NB models
-- Product URL analysis for any e-commerce page with visible review text
-- Automatic extraction of review-like text from the product page HTML
+`scraper.py` and `scan_product.py` fetch Amazon pages. Amazon actively blocks scrapers and its terms restrict automated access, so treat these as local experiments only. If scraping fails, use the included CSV files.
 
 ---
 
-## 📊 Example Output
-
-```
-==================================================
-  Model : Logistic Regression
-==================================================
-  Accuracy  : 0.8833
-  Precision : 0.9000
-  Recall    : 0.8571
-  F1-Score  : 0.8780
-
-  Full Classification Report:
-               precision    recall  f1-score   support
-
-  Genuine (0)       0.87      0.93      0.90         7
-     Fake (1)       0.90      0.82      0.86         5
-
-     accuracy                           0.88        12
-
-==================================================
-  Model : Naive Bayes
-==================================================
-  Accuracy  : 0.8333
-  Precision : 0.8333
-  Recall    : 0.8333
-  F1-Score  : 0.8333
-```
-
----
-
-## 🔍 How Fake Review Detection Works
+## The hand-written rules
 
 | Signal | Rule |
 |--------|------|
-| Very short text (< 15 chars) | → Likely Fake |
-| 3+ exclamation marks | → Likely Fake |
-| Any word repeated 5+ times | → Likely Fake |
-| >50% words in ALL CAPS | → Likely Fake |
-| Rating 1 or 5 + text < 40 chars | → Likely Fake |
+| Very short text (< 15 chars) | → fake |
+| 3+ exclamation marks | → fake |
+| Any word repeated 5+ times | → fake |
+| > 50% of words in ALL CAPS | → fake |
+| Rating 1 or 5 and text < 40 chars | → fake |
 
-The ML model learns patterns beyond these simple rules from labeled training data.
+These catch only crude spam. A fake review that is long, calm and specific passes all five.
 
 ---
 
-## 📝 Dataset Format
+## Dataset format
 
 | Column | Description | Example |
 |--------|-------------|---------|
 | `Review_Text` | Raw review text | "Great sound quality..." |
 | `Rating` | Star rating (1–5) | 4 |
-| `Verified` | Verified Purchase (Yes/No) | Yes |
+| `Verified` | Verified purchase (Yes/No) | Yes |
 | `Date` | Review date | Reviewed in India on 15 March 2024 |
-| `Label` | 0 = Genuine, 1 = Fake | 0 |
+| `Label` | 0 = genuine, 1 = fake | 0 |
 
 ---
 
-## 💡 Tips
+## Tech stack
 
-- **More data = better model.** The sample has 60 reviews. Try to get 500+ for meaningful results.
-- **Labeling is the hardest part.** Use `rule_based_label()` as a starting point, then manually verify.
-- **Amazon blocks scrapers.** Use `time.sleep()` delays, rotate User-Agent strings, and avoid scraping too fast.
-- **TF-IDF + Logistic Regression** is a strong baseline for text classification.
+Python, pandas, scikit-learn, NLTK, Flask, requests + BeautifulSoup (scraper), matplotlib (confusion-matrix plots).
 
----
-
-## 🛠 Tech Stack
-
-| Tool | Purpose |
-|------|---------|
-| `requests` + `BeautifulSoup` | Web scraping |
-| `pandas` | Data handling |
-| `nltk` | Stopword removal, tokenization |
-| `scikit-learn` | TF-IDF, ML models, metrics |
-| `matplotlib` | Confusion matrix plots |
-
----
-
-*Built as a mini academic project — not for production use.*
-#   F a k e - P r o d u c t - R e v i e w - D e t e c t i o n 
- 
- 
+*Academic project, not for production use.*
