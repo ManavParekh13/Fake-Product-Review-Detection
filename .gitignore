@@ -14,3 +14,6 @@ reviews_labeled.csv
 reviews_cleaned.csv
 cm_*.png
 data/cache/
+
+# Local AI assistant instructions (not part of the repo)
+*CLAUDE.md
