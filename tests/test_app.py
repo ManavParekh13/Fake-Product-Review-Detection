@@ -95,7 +95,8 @@ def test_predict_rejects_non_object_json(client):
 
 
 def test_oversized_body_rejected(client):
-    res = client.post("/api/predict", data="x" * (70 * 1024), content_type="application/json")
+    # limit is 256 KB so that 50 reviews fit in one batch request
+    res = client.post("/api/predict", data="x" * (300 * 1024), content_type="application/json")
     assert res.status_code == 413
     assert res.get_json()["success"] is False
 
@@ -105,13 +106,13 @@ def test_predict_requires_post(client):
 
 
 def test_unknown_route_is_json_404(client):
-    res = client.get("/api/analyze-url")
+    res = client.get("/api/does-not-exist")
     assert res.status_code == 404
     assert res.get_json()["success"] is False
 
 
-def test_server_never_scrapes():
-    """The live demo must not fetch third-party pages."""
+def test_app_module_has_no_scraping_code():
+    """Scraping lives in url_scan.py, which app.py imports only when URL analysis is switched on."""
     src = inspect.getsource(app_module)
     assert "import requests" not in src
     assert "urlopen" not in src
