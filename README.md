@@ -11,6 +11,8 @@ A student project that detects **machine-generated product reviews** with TF-IDF
 
 ![Screenshot: a pasted review scored 91% likely machine-generated, with the words that drove the score](docs/screenshot.png)
 
+![Screenshot: Many reviews mode, six pasted reviews with a summary and per-review scores](docs/screenshot-batch.png)
+
 ### Results at a glance
 
 | Test | Accuracy | Notes |
@@ -33,11 +35,12 @@ A student project that detects **machine-generated product reviews** with TF-IDF
 | Original models (`model_lr.pkl`, `model_nb.pkl`) | 🧪 simulated | Trained on rule-generated labels, so they only copy the rules. Kept for the leakage write-up. |
 | Original training data | 🧪 simulated | `reviews_labeled_strong_fake.csv` reads as template-generated; labels come from the rules. |
 | CLI inference (`inference.py`) | ✅ real | Single text or CSV. Uses the real-data model by default; `--model lr/nb` for the original ones. |
-| Paste-a-review web demo (`app.py`, `static/index.html`) | ✅ real | Probability of being machine-generated plus the top TF-IDF terms behind it. `/health`, `/api/predict`, `/api/model`. Loads only the repo's own model file. |
-| Product-URL analysis in the web app | ❌ removed | The server used to fetch store pages. Scraping from a public server breaks store terms and gets blocked, so it was taken out. |
+| One-review web demo (`app.py`, `static/index.html`) | ✅ real | Probability of being machine-generated plus the top TF-IDF terms behind it. Loads only the repo's own model file. |
+| Many-reviews mode (`/api/predict-batch`) | ✅ real | Paste up to 50 reviews (blank line between them): per-review scores sorted by probability, plus a summary (share flagged, share above 80%, average). Live on the public site. |
+| Product-URL analysis (`/api/analyze-url`, `url_scan.py`) | 🟡 partial | **Local only.** Off unless you start the app with `ENABLE_URL_SCAN=1`, and always off on Render / Hugging Face. Blocks private / local addresses (SSRF), re-checks redirects, 3 MB / 15 s limits. Reads only review elements. Amazon answers scripts with a CAPTCHA, which the app reports instead of trying to get past; there, copy the reviews into Many reviews. |
 | Amazon scraper (`scraper.py`, `scan_product.py`) | 🟡 partial | Local command-line tool only, never run by the server. Amazon often blocks it. `scan_product.py` still uses the original models. |
-| Tests (`pytest`) | ✅ real | 55 tests: preprocessing, rules, datasets, model, inference, Flask endpoints. CI also smoke-tests gunicorn and the Docker image. |
-| Input validation in `app.py` | ✅ real | JSON object, string, 20–5,000 characters, 64 KB body limit, security headers (CSP, nosniff). |
+| Tests (`pytest`) | ✅ real | 93 tests: preprocessing, rules, datasets, model, inference, Flask endpoints, batch scoring, URL-analysis switch and SSRF blocking. CI also smoke-tests gunicorn and the Docker image. |
+| Input validation in `app.py` | ✅ real | JSON object, string, 20–5,000 characters per review, max 50 reviews, 256 KB body limit, security headers (CSP, nosniff). |
 | Live deployment | ✅ real | <https://fake-review-detector-l5li.onrender.com> on Render Free. Smoke-tested 5 Dec 2026: `/health`, page, `/api/predict`, input validation, security headers. |
 | Daily uptime check (`uptime.yml`) | ✅ real | Checks `/health`, the page and `/api/predict` once a day at 02:23 UTC until 9 Jan 2027, then stops by itself. A failure emails the repo owner. |
 | Deployment config | ✅ real | `render.yaml` (Render Free, recommended), `Procfile`, `Dockerfile` (Hugging Face Spaces). Steps in [DEPLOYMENT.md](DEPLOYMENT.md). |
@@ -99,7 +102,8 @@ The project originally trained on `reviews_labeled_strong_fake.csv` (258 unique 
 ├── review_datasets.py    Loaders for the two public datasets (checksum-verified)
 ├── real_model.py         The TF-IDF + LR pipeline used by the app: build, load, predict + explain
 ├── inference.py          Scores one review or a CSV from the command line
-├── app.py                Flask app: paste-a-review page + JSON API (http://127.0.0.1:5000)
+├── app.py                Flask app: web page + JSON API (http://127.0.0.1:5000)
+├── url_scan.py           Product-page fetch + review extraction (local only, see below)
 ├── static/index.html     The web page
 ├── render.yaml, Procfile, Dockerfile   Deployment (see DEPLOYMENT.md)
 ├── utils.py              Rule-based labeller, confusion-matrix plot, helpers
@@ -155,12 +159,26 @@ python train_model.py     # original rule-label pipeline: retrain model_lr.pkl, 
 python inference.py --text "Sound is clear and battery life is decent"
 python inference.py --input-csv new_reviews.csv --text-column Review_Text
 python app.py             # web page at http://127.0.0.1:5000
+curl -X POST http://127.0.0.1:5000/api/predict-batch -H "Content-Type: application/json" -d '{"reviews": ["first review ...", "second review ..."]}'
 curl -X POST http://127.0.0.1:5000/api/predict -H "Content-Type: application/json" -d '{"text": "Paste a review here, at least 20 characters"}'
 ```
 
 `train_model.py` prints a train/test score too. Ignore it: it has the same leakage problem, and its single split is less reliable than the cross-validation in `evaluate.py`.
 
-### Scraping (local only)
+### Product-URL analysis (local only)
+
+Start the app with the switch on, then use the **Product URL** tab:
+
+```bash
+ENABLE_URL_SCAN=1 python app.py                  # macOS / Linux / Git Bash
+$env:ENABLE_URL_SCAN=1; python app.py            # PowerShell
+```
+
+The app fetches the page from your machine, keeps only text from review elements (`data-hook="review-body"`, `itemprop="reviewBody"`, `.review-text` and similar), and scores up to 50 reviews. It is switched off on the public site, and stays off on Render and Hugging Face even if the variable is set, because scraping stores from a server breaks their terms, gets blocked, and a public fetch-any-URL endpoint is a security risk (SSRF). Even locally it refuses private, local and cloud-metadata addresses, including after redirects.
+
+**What to expect:** Amazon (tested 5 Dec 2026 on amazon.in and amazon.com) returns a CAPTCHA page to scripts, and the app says so. Sites that render reviews in the HTML work; sites that load reviews with JavaScript return "no review text found". In both cases, copy the reviews from your browser into **Many reviews**, which works everywhere, including the live site.
+
+### Scraping scripts (local only)
 
 `scraper.py` and `scan_product.py` fetch Amazon pages. Amazon actively blocks scrapers and its terms restrict automated access, so treat these as local experiments only; the deployed web app never scrapes. If scraping fails, use the included CSV files.
 

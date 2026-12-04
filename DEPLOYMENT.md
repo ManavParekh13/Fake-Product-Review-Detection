@@ -2,7 +2,7 @@
 
 **Live:** <https://fake-review-detector-l5li.onrender.com> (Render Free, Blueprint from `render.yaml`, deployed 5 Dec 2026). Uptime variables are set: `LIVE_URL` = that URL, `CHECK_UNTIL` = 2027-01-09.
 
-The live demo is the Flask app in `app.py`, served by `gunicorn`. It loads `models/review_classifier.joblib` (1 MB), needs no database, no API keys and no secrets, and **never fetches third-party websites**. The scrapers (`scraper.py`, `scan_product.py`) are local command-line tools only: scraping Amazon or other stores from a public server breaks their terms and gets the server's IP blocked.
+The live demo is the Flask app in `app.py`, served by `gunicorn`. It loads `models/review_classifier.joblib` (1 MB), needs no database, no API keys and no secrets, and **never fetches third-party websites**: the Product-URL feature (`/api/analyze-url`) is off unless `ENABLE_URL_SCAN=1` is set, and app.py forces it off whenever the `RENDER` or `SPACE_ID` variable exists, so it cannot be switched on by mistake on either host. **Do not add `ENABLE_URL_SCAN` to the Render environment.** The scrapers (`scraper.py`, `scan_product.py`) are local command-line tools only: scraping Amazon or other stores from a public server breaks their terms and gets the server's IP blocked.
 
 ## Render Free vs Hugging Face Spaces
 
