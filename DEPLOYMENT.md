@@ -1,5 +1,7 @@
 # Deployment
 
+**Live:** <https://fake-review-detector-l5li.onrender.com> (Render Free, Blueprint from `render.yaml`, deployed 5 Dec 2026). Uptime variables are set: `LIVE_URL` = that URL, `CHECK_UNTIL` = 2027-01-09.
+
 The live demo is the Flask app in `app.py`, served by `gunicorn`. It loads `models/review_classifier.joblib` (1 MB), needs no database, no API keys and no secrets, and **never fetches third-party websites**. The scrapers (`scraper.py`, `scan_product.py`) are local command-line tools only: scraping Amazon or other stores from a public server breaks their terms and gets the server's IP blocked.
 
 ## Render Free vs Hugging Face Spaces
@@ -11,7 +13,7 @@ The live demo is the Flask app in `app.py`, served by `gunicorn`. It loads `mode
 | Deploys on `git push` to GitHub | Yes, automatically | Only if you also push to the Space's own git remote |
 | Sleep | After **15 min** idle; first request takes about **1 minute** | After **48 h** idle; wake-up takes a few minutes |
 | Resources | 512 MB RAM, 0.1 CPU, 750 free hours a month shared across all your free services | 16 GB RAM, 2 vCPU |
-| URL | `https://fake-review-detector.onrender.com` (or with a suffix if the name is taken) | `https://<user>-<space>.hf.space` |
+| URL | `https://fake-review-detector-l5li.onrender.com` (Render added the `-l5li` suffix) | `https://<user>-<space>.hf.space` |
 | Fits this app? | Yes: the gunicorn worker uses about 210 MB (measured in CI) | Yes, with lots of room |
 
 **Recommendation: Render Free.** The repo already lives on GitHub, the Blueprint makes it one click, every push to `main` redeploys automatically, and no token has to be stored anywhere. The 15-minute sleep is the cost; the README warns visitors that the first request may take about a minute. Choose Hugging Face instead if you want the demo listed on your HF profile or want it to stay awake longer. The `Dockerfile` works there unchanged.

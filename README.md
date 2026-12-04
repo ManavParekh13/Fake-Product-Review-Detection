@@ -3,7 +3,7 @@
 [![CI](https://github.com/ManavParekh13/Fake-Product-Review-Detection/actions/workflows/ci.yml/badge.svg)](https://github.com/ManavParekh13/Fake-Product-Review-Detection/actions/workflows/ci.yml)
 [![Uptime](https://github.com/ManavParekh13/Fake-Product-Review-Detection/actions/workflows/uptime.yml/badge.svg)](https://github.com/ManavParekh13/Fake-Product-Review-Detection/actions/workflows/uptime.yml)
 
-**Live demo:** not deployed yet. Everything is ready for Render Free (one Blueprint click, steps in [DEPLOYMENT.md](DEPLOYMENT.md)); the expected address is `https://fake-review-detector.onrender.com`. It runs on a free plan that sleeps after 15 minutes without visitors, so **the first request may take about a minute**.
+**Live demo: <https://fake-review-detector-l5li.onrender.com>** (Render Free, deployed 5 Dec 2026; see [DEPLOYMENT.md](DEPLOYMENT.md)). It runs on a free plan that sleeps after 15 minutes without visitors, so **the first request may take about a minute**.
 
 A student project that detects **machine-generated product reviews** with TF-IDF features and Logistic Regression, trained and tested on a public, source-labelled dataset, plus a Flask web page for trying it out.
 
@@ -38,8 +38,8 @@ A student project that detects **machine-generated product reviews** with TF-IDF
 | Amazon scraper (`scraper.py`, `scan_product.py`) | 🟡 partial | Local command-line tool only, never run by the server. Amazon often blocks it. `scan_product.py` still uses the original models. |
 | Tests (`pytest`) | ✅ real | 55 tests: preprocessing, rules, datasets, model, inference, Flask endpoints. CI also smoke-tests gunicorn and the Docker image. |
 | Input validation in `app.py` | ✅ real | JSON object, string, 20–5,000 characters, 64 KB body limit, security headers (CSP, nosniff). |
-| Live deployment | ❌ not built | Needs a one-time Render sign-in by the repo owner; see [DEPLOYMENT.md](DEPLOYMENT.md). |
-| Daily uptime check (`uptime.yml`) | 🟡 partial | Workflow is in place; it skips until the `LIVE_URL` repo variable is set, and stops by itself after `CHECK_UNTIL`. |
+| Live deployment | ✅ real | <https://fake-review-detector-l5li.onrender.com> on Render Free. Smoke-tested 5 Dec 2026: `/health`, page, `/api/predict`, input validation, security headers. |
+| Daily uptime check (`uptime.yml`) | ✅ real | Checks `/health`, the page and `/api/predict` once a day at 02:23 UTC until 9 Jan 2027, then stops by itself. A failure emails the repo owner. |
 | Deployment config | ✅ real | `render.yaml` (Render Free, recommended), `Procfile`, `Dockerfile` (Hugging Face Spaces). Steps in [DEPLOYMENT.md](DEPLOYMENT.md). |
 
 ---

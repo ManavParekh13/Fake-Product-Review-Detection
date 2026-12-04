@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  CHECK_UNTIL: ${{ vars.CHECK_UNTIL || '2027-01-07' }}
+  CHECK_UNTIL: ${{ vars.CHECK_UNTIL || '2027-01-09' }}
   LIVE_URL: ${{ vars.LIVE_URL }}
 
 jobs:
