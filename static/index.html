@@ -16,9 +16,15 @@
   .lede { color: var(--muted); margin: 0 0 20px; }
   .note { background: #fff8e6; border: 1px solid #f3d98b; border-radius: 8px; padding: 10px 14px; font-size: .92rem; margin-bottom: 20px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--muted); font-weight: 600; }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .badge { font-size: .7rem; background: #eef2ff; color: var(--accent); border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: middle; }
   label { font-weight: 600; display: block; margin-bottom: 8px; }
-  textarea { width: 100%; min-height: 150px; padding: 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
-  textarea:focus, button:focus-visible { outline: 3px solid #b8c8f5; outline-offset: 1px; }
+  textarea, input[type=url] { width: 100%; padding: 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; }
+  textarea { min-height: 150px; resize: vertical; }
+  #batch-input { min-height: 220px; }
+  textarea:focus, input:focus, button:focus-visible { outline: 3px solid #b8c8f5; outline-offset: 1px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
   button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 8px 14px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 10px 20px; }
@@ -38,6 +44,16 @@
   .to-gen { color: var(--gen); } .to-hum { color: var(--hum); }
   .muted { color: var(--muted); font-size: .9rem; }
   .error { color: var(--gen); margin-top: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .stat strong { display: block; font-size: 1.4rem; }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  ol.reviews { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  ol.reviews li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  ol.reviews .head { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: .9rem; }
+  ol.reviews .text { margin: 6px 0 4px; font-size: .93rem; }
+  ol.reviews .why { color: var(--muted); font-size: .82rem; }
+  ol.reviews .bar { height: 6px; margin: 6px 0 0; }
   table { border-collapse: collapse; width: 100%; font-size: .92rem; }
   td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   footer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
@@ -48,19 +64,48 @@
 <body>
 <main>
   <h1>Fake Review Detector</h1>
-  <p class="lede">Paste a product review. A TF-IDF + logistic regression model estimates how likely it is to be <strong>machine-generated</strong> rather than written by a person, and shows which words pushed the score.</p>
+  <p class="lede">Paste one review or a whole page of them. A TF-IDF + logistic regression model estimates how likely each one is to be <strong>machine-generated</strong> rather than written by a person, and shows which words pushed the score.</p>
 
   <div class="note"><strong>What "fake" means here:</strong> text produced by a language model (GPT-2), as in the dataset it was trained on. It does <em>not</em> detect people writing dishonest or paid reviews, and it was not tested on newer AI models. A score is not proof.</div>
 
   <section class="card">
-    <label for="review">Review text</label>
-    <textarea id="review" maxlength="5000" placeholder="Paste a review (at least 20 characters)…"></textarea>
-    <div class="row">
-      <button class="primary" id="analyze" type="button">Analyze</button>
-      <button type="button" data-example="gen" title="A machine-generated review from the held-out test set">Generated example</button>
-      <button type="button" data-example="hum" title="A human-written review from the held-out test set">Human example</button>
-      <span class="count" id="count">0 / 5000</span>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-one" aria-selected="true" data-mode="one">One review</button>
+      <button type="button" role="tab" id="tab-many" aria-selected="false" data-mode="many">Many reviews</button>
+      <button type="button" role="tab" id="tab-url" aria-selected="false" data-mode="url" hidden>Product URL <span class="badge">local only</span></button>
     </div>
+
+    <div id="mode-one">
+      <label for="review">Review text</label>
+      <textarea id="review" maxlength="5000" placeholder="Paste a review (at least 20 characters)…"></textarea>
+      <div class="row">
+        <button class="primary" id="analyze" type="button">Analyze</button>
+        <button type="button" data-example="gen" title="A machine-generated review from the held-out test set">Generated example</button>
+        <button type="button" data-example="hum" title="A human-written review from the held-out test set">Human example</button>
+        <span class="count" id="count">0 / 5000</span>
+      </div>
+    </div>
+
+    <div id="mode-many" hidden>
+      <label for="batch-input">Reviews, separated by a blank line</label>
+      <textarea id="batch-input" placeholder="Copy the reviews from a product page and paste them here. Put a blank line between reviews (or one review per line). Up to 50 reviews."></textarea>
+      <div class="row">
+        <button class="primary" id="analyze-many" type="button">Analyze all</button>
+        <button type="button" id="example-many" title="Six Electronics reviews from the held-out test set: three human, three generated">Example set</button>
+        <span class="count" id="count-many">0 reviews</span>
+      </div>
+      <p class="muted">Pieces shorter than 20 characters (names, dates, "Helpful" buttons) are skipped.</p>
+    </div>
+
+    <div id="mode-url" hidden>
+      <label for="url-input">Product page URL</label>
+      <input type="url" id="url-input" placeholder="https://www.example-store.com/product/…" maxlength="2048">
+      <div class="row">
+        <button class="primary" id="analyze-url" type="button">Fetch and analyze</button>
+      </div>
+      <p class="muted">Runs only on your own computer: the app fetches the page, keeps text from review elements, and scores up to 50 reviews. Many stores block automated requests or load reviews with JavaScript; if nothing is found, copy the reviews into "Many reviews". This tab does not exist on the public site.</p>
+    </div>
+
     <p class="muted" id="waking" hidden>Waking up the free server. The first request can take about a minute…</p>
     <p class="error" id="error" role="alert" hidden></p>
   </section>
@@ -77,6 +122,20 @@
     <ul class="terms" id="terms"></ul>
     <p class="muted" id="no-terms" hidden>None of the words in this text are in the model's vocabulary.</p>
     <p class="muted">Each weight is that word's TF-IDF value in your text multiplied by the model's coefficient. Positive pushes towards machine-generated, negative towards human-written. Stopwords and punctuation are removed before scoring.</p>
+  </section>
+
+  <section class="card" id="batch-result" hidden aria-live="polite">
+    <h2 style="margin:0 0 4px;font-size:1.25rem">Summary</h2>
+    <p class="muted" id="batch-source" hidden></p>
+    <div class="stats">
+      <div class="stat"><strong id="s-analyzed"></strong><span>reviews analyzed</span></div>
+      <div class="stat"><strong id="s-share"></strong><span>look machine-generated (≥ 50%)</span></div>
+      <div class="stat"><strong id="s-strong"></strong><span>strongly (≥ 80%)</span></div>
+      <div class="stat"><strong id="s-mean"></strong><span>average probability</span></div>
+    </div>
+    <p class="muted" id="s-skipped" hidden></p>
+    <p class="muted">On held-out test data about 8% of human reviews are wrongly flagged, so a few flags on a page are expected even if every review is genuine. Sorted from most to least likely generated.</p>
+    <ol class="reviews" id="batch-list"></ol>
   </section>
 
   <section class="card">
@@ -100,42 +159,67 @@
     gen: "I purchased this for my son's 3rd birthday. He loves it! He loves to throw it around and it seems to be a great size for him. He can take it around the house and it's great for him to keep on his car.",
     hum: "These are Great! The battery lasts pretty much forever. Sound is excellent, noise cancellation is phenomenal! Range could be better but it's right on par with any competing headphones, I've just been spoiled by the old Motorola S11's."
   };
+  const EXAMPLE_SET = [
+    "This is a good product. Four USB ports, each with their own on/off switch. More importantly, it rotates to get it out of your way. And it can handle daisy-chaining usb hubs.",
+    "Takes great shots for a great price.... got this as a gift for my brother-in-law and his shots look professional.",
+    "Very happy with this photo.It's an inexpensive and good lens. It's been used to",
+    "Second one I've bought, one for me, one for daughter. Recently suggested it to my brother as well.",
+    "As an owner of the Canon EOS Rebel T2i, I can attest to the quality and quality of the lens.",
+    "Quality is GOOD. Purchase this if you need an external HDD for your computer.This is a great"
+  ];
   const $ = (id) => document.getElementById(id);
-  const review = $("review"), button = $("analyze");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  function updateCount() { $("count").textContent = review.value.length + " / 5000"; }
-  review.addEventListener("input", updateCount);
-
-  document.querySelectorAll("[data-example]").forEach((b) => {
-    b.addEventListener("click", () => { review.value = EXAMPLES[b.dataset.example]; updateCount(); analyze(); });
-  });
-  button.addEventListener("click", analyze);
-  review.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyze(); });
-
-  function showError(msg) { const el = $("error"); el.textContent = msg; el.hidden = !msg; }
-
-  async function analyze() {
-    const text = review.value.trim();
+  // ── tabs ──
+  const MODES = ["one", "many", "url"];
+  function setMode(mode) {
+    MODES.forEach((m) => {
+      $("mode-" + m).hidden = m !== mode;
+      $("tab-" + m).setAttribute("aria-selected", String(m === mode));
+    });
     showError("");
-    if (text.length < 20) { showError("Paste a review of at least 20 characters."); return; }
-    button.disabled = true; button.textContent = "Analyzing…";
+  }
+  document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  // ── shared request helper ──
+  function showError(msg) { const e = $("error"); e.textContent = msg; e.hidden = !msg; }
+  async function post(path, body, btn, busyLabel) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = busyLabel;
+    showError("");
     const slow = setTimeout(() => { $("waking").hidden = false; }, 4000);
     try {
-      const res = await fetch("/api/predict", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })
-      });
+      const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || ("Request failed (" + res.status + ")"));
-      render(data.result);
+      return data;
     } catch (e) {
       showError("Could not analyze: " + e.message);
+      return null;
     } finally {
       clearTimeout(slow); $("waking").hidden = true;
-      button.disabled = false; button.textContent = "Analyze";
+      btn.disabled = false; btn.textContent = label;
     }
   }
 
-  function render(r) {
+  // ── one review ──
+  const review = $("review");
+  function updateCount() { $("count").textContent = review.value.length + " / 5000"; }
+  review.addEventListener("input", updateCount);
+  document.querySelectorAll("[data-example]").forEach((b) => {
+    b.addEventListener("click", () => { review.value = EXAMPLES[b.dataset.example]; updateCount(); analyzeOne(); });
+  });
+  $("analyze").addEventListener("click", analyzeOne);
+  review.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyzeOne(); });
+
+  async function analyzeOne() {
+    const text = review.value.trim();
+    if (text.length < 20) { showError("Paste a review of at least 20 characters."); return; }
+    const data = await post("/api/predict", { text }, $("analyze"), "Analyzing…");
+    if (data) renderOne(data.result);
+  }
+
+  function renderOne(r) {
     const pct = Math.round(r.fake_probability * 100);
     const gen = r.label === "fake";
     $("verdict").className = "verdict " + (gen ? "gen" : "hum");
@@ -143,22 +227,89 @@
     $("verdict-sub").textContent = pct + "% estimated probability of being machine-generated";
     $("bar-fill").style.width = Math.max(2, pct) + "%";
     $("low-info").hidden = !r.low_information;
-
     const list = $("terms");
     list.replaceChildren();
     r.top_terms.forEach((t) => {
-      const li = document.createElement("li");
-      const term = document.createElement("span");
-      term.textContent = t.term;
-      const w = document.createElement("span");
-      w.className = t.weight > 0 ? "to-gen" : "to-hum";
-      w.textContent = (t.weight > 0 ? "+" : "") + t.weight.toFixed(3) + (t.weight > 0 ? "  → generated" : "  → human");
-      li.append(term, w);
+      const li = el("li");
+      const w = el("span", t.weight > 0 ? "to-gen" : "to-hum",
+        (t.weight > 0 ? "+" : "") + t.weight.toFixed(3) + (t.weight > 0 ? "  → generated" : "  → human"));
+      li.append(el("span", null, t.term), w);
       list.append(li);
     });
     $("no-terms").hidden = r.top_terms.length > 0;
+    $("batch-result").hidden = true;
     $("result").hidden = false;
   }
+
+  // ── many reviews ──
+  const batch = $("batch-input");
+  function splitReviews(blob) {
+    blob = blob.replace(/\r\n/g, "\n").trim();
+    if (!blob) return [];
+    let parts = blob.split(/\n\s*\n/);
+    if (parts.length === 1) parts = blob.split("\n");
+    return parts.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+  function updateManyCount() {
+    const n = splitReviews(batch.value).filter((p) => p.length >= 20).length;
+    $("count-many").textContent = n + (n === 1 ? " review" : " reviews") + (n > 50 ? " (max 50)" : "");
+  }
+  batch.addEventListener("input", updateManyCount);
+  $("example-many").addEventListener("click", () => { batch.value = EXAMPLE_SET.join("\n\n"); updateManyCount(); analyzeMany(); });
+  $("analyze-many").addEventListener("click", analyzeMany);
+
+  async function analyzeMany() {
+    const reviews = splitReviews(batch.value);
+    if (!reviews.length) { showError("Paste some reviews first."); return; }
+    if (reviews.length > 50) { showError("At most 50 reviews at a time (found " + reviews.length + ")."); return; }
+    const data = await post("/api/predict-batch", { reviews }, $("analyze-many"), "Analyzing…");
+    if (data) renderBatch(data, null);
+  }
+
+  // ── product URL (local only) ──
+  $("analyze-url").addEventListener("click", async () => {
+    const url = $("url-input").value.trim();
+    if (!/^https?:\/\//i.test(url)) { showError("Enter a full http:// or https:// URL."); return; }
+    const data = await post("/api/analyze-url", { url }, $("analyze-url"), "Fetching…");
+    if (data) renderBatch(data, url);
+  });
+
+  function renderBatch(data, source) {
+    const s = data.summary;
+    $("s-analyzed").textContent = s.analyzed;
+    $("s-share").textContent = s.looks_generated + " (" + Math.round(s.share_generated * 100) + "%)";
+    $("s-strong").textContent = s.strongly_generated;
+    $("s-mean").textContent = Math.round(s.mean_probability * 100) + "%";
+    const skipped = s.skipped.too_short + s.skipped.too_long;
+    $("s-skipped").hidden = !skipped;
+    $("s-skipped").textContent = "Skipped " + skipped + " piece(s): " + s.skipped.too_short + " too short, " + s.skipped.too_long + " too long.";
+    $("batch-source").hidden = !source;
+    $("batch-source").textContent = source ? "Reviews found on " + source : "";
+
+    const list = $("batch-list");
+    list.replaceChildren();
+    data.results.slice().sort((a, b) => b.fake_probability - a.fake_probability).forEach((r) => {
+      const pct = Math.round(r.fake_probability * 100);
+      const li = el("li");
+      const head = el("div", "head");
+      head.append(
+        el("span", r.label === "fake" ? "to-gen" : "to-hum", r.label === "fake" ? "Looks generated" : "Looks human"),
+        el("span", null, pct + "%")
+      );
+      const bar = el("div", "bar"); const fill = el("div"); fill.style.width = Math.max(2, pct) + "%"; bar.append(fill);
+      li.append(head, bar, el("p", "text", r.text));
+      if (r.top_terms.length) {
+        li.append(el("div", "why", "Main words: " + r.top_terms.map((t) => t.term + " (" + (t.weight > 0 ? "+" : "") + t.weight.toFixed(2) + ")").join(", ")));
+      }
+      if (r.low_information) li.append(el("div", "why", "Few known words: close to a guess."));
+      list.append(li);
+    });
+    $("result").hidden = true;
+    $("batch-result").hidden = false;
+  }
+
+  // ── config + model card ──
+  fetch("/api/config").then((r) => r.json()).then((c) => { if (c && c.url_scan) $("tab-url").hidden = false; }).catch(() => {});
 
   fetch("/api/model").then((r) => r.json()).then((m) => {
     if (!m || !m.test_metrics) return;
@@ -169,16 +320,17 @@
       ["Accuracy on deceptive hotel reviews", m.cross_dataset_ott_accuracy == null ? "not measured" : (m.cross_dataset_ott_accuracy * 100).toFixed(1) + "% (chance)"]
     ];
     const tbody = $("model-table");
-    rows.forEach(([k, v]) => {
-      const tr = document.createElement("tr");
-      const a = document.createElement("td"); a.textContent = k;
-      const b = document.createElement("td"); b.textContent = v;
-      tr.append(a, b); tbody.append(tr);
-    });
+    rows.forEach(([k, v]) => { const tr = el("tr"); tr.append(el("td", null, k), el("td", null, v)); tbody.append(tr); });
   }).catch(() => {});
 
-  const preset = new URLSearchParams(location.search).get("text");
-  if (preset) { review.value = preset.slice(0, 5000); updateCount(); analyze(); }
+  // ?text=... (single review) or ?mode=many to open a tab directly
+  const params = new URLSearchParams(location.search);
+  if (params.get("mode") === "many") {
+    setMode("many");
+    if (params.get("example")) { batch.value = EXAMPLE_SET.join("\n\n"); updateManyCount(); analyzeMany(); }
+  }
+  const preset = params.get("text");
+  if (preset) { review.value = preset.slice(0, 5000); updateCount(); analyzeOne(); }
 })();
 </script>
 </body>
